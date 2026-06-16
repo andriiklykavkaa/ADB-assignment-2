@@ -1,0 +1,65 @@
+-- 08_after_comparison.sql
+
+-- pg_stat_statements AFTER optimization
+SELECT
+LEFT(query, 80) AS query_snippet,
+calls,
+round(mean_exec_time::numeric, 2) AS avg_ms_after,
+rows
+FROM pg_stat_statements
+WHERE query NOT LIKE '%pg_stat%'
+ORDER BY mean_exec_time DESC
+LIMIT 20;
+
+-- search_customer_by_email
+EXPLAIN ANALYZE
+SELECT * FROM customers
+WHERE email LIKE '%gmail%';
+
+-- orders_by_city_and_status
+EXPLAIN ANALYZE
+SELECT * FROM orders
+WHERE delivery_city LIKE '%a%'
+AND status = 'paid';
+
+-- heavy_join
+EXPLAIN ANALYZE
+SELECT
+c.customer_id,
+c.full_name,
+COUNT(o.order_id) AS orders_count,
+SUM(o.total_amount) AS revenue
+FROM customers c
+JOIN orders o ON c.customer_id = o.customer_id
+WHERE c.status = 'active'
+GROUP BY c.customer_id, c.full_name
+ORDER BY revenue DESC
+LIMIT 100;
+
+-- events_aggregation
+EXPLAIN ANALYZE
+SELECT
+customer_id,
+event_type,
+COUNT(*) AS events_count,
+MAX(event_time) AS last_event_time
+FROM customer_events
+WHERE event_time >= NOW() - INTERVAL '180 days'
+GROUP BY customer_id, event_type
+ORDER BY events_count DESC
+LIMIT 200;
+
+-- cartesian_pressure
+EXPLAIN ANALYZE
+SELECT COUNT(*)
+FROM customers c
+WHERE c.status IN ('active', 'inactive')
+AND EXISTS (
+SELECT 1 FROM orders o
+WHERE o.customer_id = c.customer_id
+)
+AND EXISTS (
+SELECT 1 FROM customer_events e
+WHERE e.customer_id = c.customer_id
+AND e.event_time >= NOW() - INTERVAL '90 days'
+);
